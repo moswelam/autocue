@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="أوتوكيو">
+<meta name="theme-color" content="#10141c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>أوتوكيو أرشيف 101</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap">
+<style>
+/* Layout: one-screen app, two views. Editor = script sheet + one start button.
+   Player = black stage, text rolls up past a fixed cue line near the top (close to the lens),
+   controls sit in a bottom deck that dims while rolling. Single dark look on purpose. */
+:root {
+  --stage: #07090d;
+  --bg: #10141c;
+  --panel: #1a202b;
+  --line: #2b3342;
+  --ink: #f4f1e8;
+  --dim: #98a1b2;
+  --cue: #f5b83d;
+  --cue-ink: #1b1403;
+  --f-display: "Reem Kufi", "IBM Plex Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
+  --f-body: "IBM Plex Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, sans-serif;
+  color-scheme: dark;
+}
+:root { box-sizing: border-box; height: 100%; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--bg); }
+body { margin: 0; height: 100%; }
+[hidden] { display: none !important; }
+#stage { -webkit-touch-callout: none; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.6;
+  overflow: hidden; -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--cue); outline-offset: 2px; }
+.view { height: 100%; display: flex; flex-direction: column; }
+
+/* ---------- Editor ---------- */
+#editor {
+  gap: 12px; padding-block: 14px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  max-width: 760px; margin-inline: auto;
+}
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.head h1 { margin: 0; font-family: var(--f-display); font-size: 26px; font-weight: 700; line-height: 1.2; }
+.head h1 span { color: var(--cue); }
+.stats { color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+#script {
+  flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px; font: 500 18px/1.8 var(--f-body);
+}
+#script::placeholder { color: var(--dim); }
+.hint { margin: 0; color: var(--dim); font-size: 13.5px; }
+.row { display: flex; gap: 10px; }
+.go {
+  flex: 1; background: var(--cue); color: var(--cue-ink); border-radius: 10px;
+  padding: 14px; font-weight: 700; font-size: 18px;
+}
+.go:disabled { opacity: .4; cursor: default; }
+.ghost { border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; color: var(--dim); }
+.ghost.sure { border-color: var(--cue); color: var(--cue); }
+
+/* ---------- Player ---------- */
+#player { background: var(--stage); }
+.bar {
+  background: var(--bg); transition: opacity .3s;
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+}
+#player[data-state="run"] .bar { opacity: .3; }
+.top { display: flex; align-items: center; gap: 12px; padding-block: 8px; position: relative; }
+.top .back { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 14px; }
+.clock { margin-inline-start: auto; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--dim); direction: ltr; }
+.clock b { color: var(--ink); font-weight: 600; }
+.prog { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--line); direction: ltr; }
+.prog i { display: block; height: 100%; width: 0; background: var(--cue); }
+
+#stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.flip { position: absolute; inset: 0; }
+.flip.on { transform: scaleX(-1); }
+#text {
+  position: absolute; top: 0; left: 0; right: 0; margin-inline: auto; max-width: 900px; box-sizing: border-box;
+  padding-left: max(26px, env(safe-area-inset-left, 0px));
+  padding-right: max(26px, env(safe-area-inset-right, 0px));
+  font-weight: 600; line-height: 1.6; will-change: transform;
+}
+#text p { margin: 0; overflow-wrap: anywhere; }
+#text p.gap { height: .8em; }
+/* cue line: band + arrows at both edges */
+.cue { position: absolute; left: 0; right: 0; top: 32%; height: 0; pointer-events: none; }
+.cue::before, .cue::after {
+  content: ""; position: absolute; top: -9px; border: 9px solid transparent;
+}
+.cue::before { left: 0; border-left-color: var(--cue); border-right-width: 0; }
+.cue::after { right: 0; border-right-color: var(--cue); border-left-width: 0; }
+.fade { position: absolute; left: 0; right: 0; pointer-events: none; }
+.fade.t { top: 0; height: 14%; background: linear-gradient(var(--stage), transparent); }
+.fade.b { bottom: 0; height: 30%; background: linear-gradient(transparent, var(--stage)); }
+#count {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--stage) 80%, transparent);
+  font: 700 38vmin/1 var(--f-display); color: var(--cue); font-variant-numeric: tabular-nums;
+}
+#endmsg {
+  position: absolute; left: 0; right: 0; bottom: 18%; text-align: center;
+  color: var(--dim); font-size: 15px; pointer-events: none;
+}
+
+.deck { display: flex; flex-direction: column; gap: 8px; padding-block: 10px; }
+.deck .row { justify-content: center; align-items: stretch; }
+.step {
+  flex: 1; max-width: 240px; display: flex; align-items: center; justify-content: space-between;
+  background: var(--panel); border-radius: 10px; padding: 2px;
+}
+.step button { width: 46px; height: 44px; font-size: 24px; line-height: 1; border-radius: 8px; }
+.step button:active, .act:active { background: var(--line); }
+.step .v { text-align: center; line-height: 1.2; }
+.step .v small { display: block; color: var(--dim); font-size: 11.5px; }
+.step .v b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.act { flex: 1; max-width: 150px; background: var(--panel); border-radius: 10px; padding: 10px 6px; font-size: 14.5px; }
+.act[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--cue); color: var(--cue); }
+.play { flex: 1.4; max-width: 200px; background: var(--cue); color: var(--cue-ink); border-radius: 10px; font-weight: 700; font-size: 17px; padding: 10px; }
+@media (orientation: landscape) and (max-height: 480px) {
+  .deck { flex-direction: row; padding-block: 6px; }
+  .deck .row { flex: 1; }
+  .step button { height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+</style>
+
+</head>
+<body>
+<div id="app" dir="rtl" lang="ar" style="height:100%">
+  <section class="view" id="editor">
+    <div class="head">
+      <h1>أوتوكيو <span>101</span></h1>
+      <div class="stats" id="stats"></div>
+    </div>
+    <textarea id="script" dir="auto" placeholder="الصق السكريبت هنا…" spellcheck="false"></textarea>
+    <p class="hint">وقت القراءة: دوس على الشاشة للإيقاف والتكملة، واسحب بصباعك عشان ترجع أو تقدّم. النص بيتحفظ على الموبايل ده.</p>
+    <div class="row">
+      <button class="go" id="start" type="button">ابدأ القراءة</button>
+      <button class="ghost" id="clear" type="button">مسح</button>
+    </div>
+  </section>
+
+  <section class="view" id="player" data-state="idle" hidden>
+    <div class="bar top">
+      <button class="back" id="back" type="button">رجوع للنص</button>
+      <div class="clock"><b id="elapsed">0:00</b> · باقي <span id="left">0:00</span></div>
+      <div class="prog"><i id="prog"></i></div>
+    </div>
+    <div id="stage" role="button" tabindex="0" aria-label="تشغيل أو إيقاف">
+      <div class="flip" id="flip"><div id="text"></div></div>
+      <div class="fade t"></div><div class="fade b"></div>
+      <div class="cue"></div>
+      <div id="endmsg" hidden>خلص النص</div>
+      <div id="count" hidden>3</div>
+    </div>
+    <div class="bar deck">
+      <div class="row">
+        <div class="step">
+          <button id="spUp" type="button" aria-label="أسرع">+</button>
+          <div class="v"><small>السرعة</small><b id="spV">10</b></div>
+          <button id="spDn" type="button" aria-label="أبطأ">−</button>
+        </div>
+        <div class="step">
+          <button id="fsUp" type="button" aria-label="كبّر الخط">+</button>
+          <div class="v"><small>الخط</small><b id="fsV">44</b></div>
+          <button id="fsDn" type="button" aria-label="صغّر الخط">−</button>
+        </div>
+      </div>
+      <div class="row">
+        <button class="act" id="restart" type="button">من الأول</button>
+        <button class="play" id="play" type="button">شغّل</button>
+        <button class="act" id="mirror" type="button" aria-pressed="false">مراية</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var SAMPLE = [
+    'ده نص تجريبي عشان تجرّب الأوتوكيو. امسحه والصق السكريبت بتاعك مكانه.',
+    '',
+    'في ليلة من ليالي الشتا، التليفون رنّ في قسم الشرطة الساعة تلاتة الفجر.',
+    'الصوت اللي على الخط كان هادي. هادي زيادة عن اللزوم.',
+    '',
+    'قال جملة واحدة وقفل: "أنا عارف هي فين."',
+    '',
+    'الظابط اللي رد على المكالمة فضل ماسك السماعة ثواني، وبعدين كتب العنوان على ورقة صغيرة.',
+    'العنوان ده كان بداية قضية هتفضل مفتوحة تلاتين سنة.',
+    '',
+    'وقبل ما نكمل، لو دي أول مرة تسمعنا، اشترك في القناة عشان يوصلك كل جديد.',
+    '',
+    'نرجع لليلة دي. العربية اتحركت من القسم والدنيا لسه ضلمة.',
+    'الشارع فاضي، والبيت اللي في آخره نوره مطفي من سنين.',
+    '',
+    'ولما الباب اتفتح، اللي لقوه جوه غيّر كل حاجة.'
+  ].join('\n');
+
+  function $(id) { return document.getElementById(id); }
+  function get(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+  function put(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+
+  var ta = $('script'), stats = $('stats'), startBtn = $('start'), clearBtn = $('clear');
+  var editor = $('editor'), player = $('player'), stage = $('stage'), flip = $('flip'), text = $('text');
+  var count = $('count'), endmsg = $('endmsg'), playBtn = $('play'), mirrorBtn = $('mirror');
+
+  var speed = clamp(parseInt(get('ac.speed', '10'), 10) || 10, 1, 30);
+  var fs = clamp(parseInt(get('ac.fs', '44'), 10) || 44, 20, 120);
+  var mirror = get('ac.mirror', '0') === '1';
+
+  var state = 'idle';           // idle | count | run | pause | end
+  var pos = 0, maxPos = 0, guideY = 0, lineH = 0, elapsed = 0, last = 0, raf = 0, timer = 0, wake = null;
+
+  /* ---------- editor ---------- */
+  var saved = get('ac.text', null);
+  ta.value = saved === null ? SAMPLE : saved;
+  function updStats() {
+    var w = (ta.value.trim().match(/\S+/g) || []).length;
+    stats.textContent = w ? w + ' كلمة · حوالي ' + mmss(w / 140 * 60) + ' دقيقة' : 'مفيش نص';
+    startBtn.disabled = !w;
+  }
+  ta.addEventListener('input', function () { put('ac.text', ta.value); updStats(); disarm(); });
+  updStats();
+
+  var armed = 0;
+  function disarm() { clearTimeout(armed); armed = 0; clearBtn.textContent = 'مسح'; clearBtn.classList.remove('sure'); }
+  clearBtn.addEventListener('click', function () {
+    if (!armed) {
+      clearBtn.textContent = 'متأكد؟'; clearBtn.classList.add('sure');
+      armed = setTimeout(disarm, 3000); return;
+    }
+    disarm(); ta.value = ''; put('ac.text', ''); updStats(); ta.focus();
+  });
+
+  /* ---------- player ---------- */
+  function pxPerSec() { return speed * fs * 0.08; }
+  function measure(keep) {
+    var frac = keep && maxPos ? pos / maxPos : 0;
+    text.style.fontSize = fs + 'px';
+    lineH = fs * 1.6;
+    guideY = stage.clientHeight * 0.32;
+    maxPos = Math.max(0, text.offsetHeight - lineH);
+    pos = keep ? frac * maxPos : clamp(pos, 0, maxPos);
+    draw();
+  }
+  function draw() {
+    text.style.transform = 'translate3d(0,' + (guideY - lineH / 2 - pos) + 'px,0)';
+    $('prog').style.width = (maxPos ? pos / maxPos * 100 : 0) + '%';
+    $('elapsed').textContent = mmss(elapsed);
+    $('left').textContent = mmss((maxPos - pos) / pxPerSec());
+  }
+  function setState(s) {
+    state = s; player.dataset.state = s;
+    count.hidden = s !== 'count';
+    endmsg.hidden = s !== 'end';
+    playBtn.textContent = s === 'run' ? 'وقّف' : s === 'count' ? 'إلغاء' : s === 'end' ? 'عيد' : (pos > 0 ? 'كمّل' : 'شغّل');
+    if (s === 'run') lockOn(); else lockOff();
+  }
+  function tick(t) {
+    if (state !== 'run') return;
+    var dt = Math.min(0.1, (t - last) / 1000); last = t;
+    if (!dragging) { pos += pxPerSec() * dt; elapsed += dt; }
+    if (pos >= maxPos) { pos = maxPos; draw(); setState('end'); return; }
+    draw();
+    raf = requestAnimationFrame(tick);
+  }
+  function run() {
+    setState('run'); last = performance.now();
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+  }
+  function pause() { cancelAnimationFrame(raf); clearInterval(timer); setState(pos >= maxPos && maxPos ? 'end' : 'pause'); }
+  function countdown() {
+    var n = 3; count.textContent = n; setState('count');
+    clearInterval(timer);
+    timer = setInterval(function () {
+      n--; if (n <= 0) { clearInterval(timer); run(); } else count.textContent = n;
+    }, 1000);
+  }
+  function restart() { cancelAnimationFrame(raf); clearInterval(timer); pos = 0; elapsed = 0; draw(); countdown(); }
+  function toggle() {
+    if (state === 'run') pause();
+    else if (state === 'count') { clearInterval(timer); setState('pause'); }
+    else if (state === 'end') restart();
+    else if (pos <= 0) countdown();
+    else run();
+  }
+
+  function native(m) { try { window.webkit.messageHandlers.ac.postMessage(m); } catch (e) {} }
+  function lockOn() {
+    native('lockOn');
+    if (wake || !navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (w) {
+      wake = w; w.addEventListener('release', function () { wake = null; });
+      if (state !== 'run') lockOff();
+    }).catch(function () {});
+  }
+  function lockOff() { native('lockOff'); if (wake) { try { wake.release(); } catch (e) {} wake = null; } }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (state === 'run' || state === 'count') pause(); }
+  });
+
+  function open() {
+    put('ac.text', ta.value);
+    text.textContent = '';
+    ta.value.replace(/\s+$/, '').split('\n').forEach(function (l) {
+      var p = document.createElement('p'); p.dir = 'auto';
+      if (l.trim()) p.textContent = l; else p.className = 'gap';
+      text.appendChild(p);
+    });
+    editor.hidden = true; player.hidden = false;
+    var el = document.documentElement;
+    try { if (el.requestFullscreen) { var r = el.requestFullscreen(); if (r && r.catch) r.catch(function () {}); } } catch (e) {}
+    pos = 0; elapsed = 0; measure(false); countdown();
+  }
+  function close() {
+    cancelAnimationFrame(raf); clearInterval(timer); setState('idle');
+    try { if (document.fullscreenElement) { var r = document.exitFullscreen(); if (r && r.catch) r.catch(function () {}); } } catch (e) {}
+    player.hidden = true; editor.hidden = false;
+  }
+  startBtn.addEventListener('click', open);
+  $('back').addEventListener('click', close);
+  playBtn.addEventListener('click', toggle);
+  $('restart').addEventListener('click', restart);
+
+  function setSpeed(v) { speed = clamp(v, 1, 30); $('spV').textContent = speed; put('ac.speed', speed); draw(); }
+  function setFs(v) { fs = clamp(v, 20, 120); $('fsV').textContent = fs; put('ac.fs', fs); measure(true); }
+  function setMirror(on) { mirror = on; flip.classList.toggle('on', on); mirrorBtn.setAttribute('aria-pressed', on); put('ac.mirror', on ? '1' : '0'); }
+  $('spUp').addEventListener('click', function () { setSpeed(speed + 1); });
+  $('spDn').addEventListener('click', function () { setSpeed(speed - 1); });
+  $('fsUp').addEventListener('click', function () { setFs(fs + 4); });
+  $('fsDn').addEventListener('click', function () { setFs(fs - 4); });
+  mirrorBtn.addEventListener('click', function () { setMirror(!mirror); });
+  $('spV').textContent = speed; $('fsV').textContent = fs; setMirror(mirror);
+
+  /* tap = play/pause, drag = move the text */
+  var dragging = false, downY = 0, lastY = 0, moved = false, pid = null;
+  stage.addEventListener('pointerdown', function (e) {
+    pid = e.pointerId; downY = lastY = e.clientY; moved = false; dragging = false;
+    try { stage.setPointerCapture(pid); } catch (err) {}
+  });
+  stage.addEventListener('pointermove', function (e) {
+    if (e.pointerId !== pid) return;
+    if (!moved && Math.abs(e.clientY - downY) < 8) return;
+    moved = true; dragging = true;
+    if (state === 'count') return;
+    pos = clamp(pos - (e.clientY - lastY), 0, maxPos); lastY = e.clientY;
+    if (state === 'end' && pos < maxPos) setState('pause');
+    draw();
+  });
+  function up(e) {
+    if (e.pointerId !== pid) return;
+    pid = null; dragging = false;
+    if (!moved && e.type === 'pointerup') toggle();
+    else if (state !== 'run') setState(state);
+  }
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+
+  /* keyboard / bluetooth clicker */
+  document.addEventListener('keydown', function (e) {
+    if (player.hidden) return;
+    var k = e.key;
+    if (k === ' ' || k === 'Enter') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); toggle(); }
+    else if (k === 'ArrowUp' || k === 'ArrowRight' || k === 'PageUp') { e.preventDefault(); setSpeed(speed + 1); }
+    else if (k === 'ArrowDown' || k === 'ArrowLeft' || k === 'PageDown') { e.preventDefault(); setSpeed(speed - 1); }
+    else if (k === 'Escape') close();
+  });
+
+  if (window.ResizeObserver) new ResizeObserver(function () { if (!player.hidden) measure(true); }).observe(stage);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!player.hidden) measure(true); });
+})();
+</script>
+<script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function () {}); }</script>
+</body>
+</html>
