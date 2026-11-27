@@ -59,6 +59,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   padding: 14px; font: 500 18px/1.8 var(--f-body);
 }
 #script::placeholder { color: var(--dim); }
+.lib { display: flex; gap: 10px; }
+.lib select { flex: 1; min-width: 0; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 500 16px var(--f-body); }
+.lib button { border: 1px solid var(--cue); color: var(--cue); border-radius: 10px; padding: 0 16px; }
+.lib button:disabled { opacity: .4; }
 .hint { margin: 0; color: var(--dim); font-size: 13.5px; }
 .row { display: flex; gap: 10px; }
 .go {
@@ -144,6 +148,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
     <div class="head">
       <h1>أوتوكيو <span>101</span></h1>
       <div class="stats" id="stats"></div>
+    </div>
+    <div class="lib" id="lib" hidden>
+      <select id="libSel" aria-label="سكريبتات جاهزة"><option value="">سكريبتات جاهزة…</option></select>
+      <button id="libLoad" type="button" disabled>افتح</button>
     </div>
     <textarea id="script" dir="auto" placeholder="الصق السكريبت هنا…" spellcheck="false"></textarea>
     <p class="hint">وقت القراءة: دوس على الشاشة للإيقاف والتكملة، واسحب بصباعك عشان ترجع أو تقدّم. النص بيتحفظ على الموبايل ده.</p>
@@ -245,6 +253,23 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
       armed = setTimeout(disarm, 3000); return;
     }
     disarm(); ta.value = ''; put('ac.text', ''); updStats(); ta.focus();
+  });
+
+  /* ---------- ready scripts from scripts.json ---------- */
+  var libSel = $('libSel'), libLoad = $('libLoad');
+  fetch('scripts.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+    if (!list || !list.length) return;
+    list.forEach(function (it) { var o = document.createElement('option'); o.value = it.file; o.textContent = it.title; libSel.appendChild(o); });
+    $('lib').hidden = false;
+  }).catch(function () {});
+  libSel.addEventListener('change', function () { libLoad.disabled = !libSel.value; });
+  libLoad.addEventListener('click', function () {
+    if (!libSel.value) return;
+    libLoad.disabled = true; libLoad.textContent = '…';
+    fetch(libSel.value, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+      ta.value = t; put('ac.text', t); updStats(); disarm(); ta.scrollTop = 0;
+    }).catch(function () { alert('مش قادر أحمّل السكريبت، اتأكد من النت'); })
+      .then(function () { libLoad.textContent = 'افتح'; libLoad.disabled = !libSel.value; });
   });
 
   /* ---------- player ---------- */
